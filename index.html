@@ -209,6 +209,70 @@ kbd {
 #finish { padding-top: var(--gap) }
 #finish h2 { color: #ffdf62; font-size: 1.8em }
 #restart { height: 2.2em; padding: 0 2em; font-size: 1.2em }
+#ship #buddy { position: absolute; width: 40%; left: 112%; bottom: 10%; animation: float 1.6s ease-in-out infinite alternate }
+#buddy[hidden] { display: none }
+.won .enemy, .won #ship, .won #status { display: none }
+.won #arena { overflow: clip }
+#treasure:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  display: grid;
+  justify-items: center;
+  gap: clamp(10px,3vh,28px);
+}
+#treasure::before {
+  content: "";
+  position: absolute;
+  width: min(88vw,54vh);
+  aspect-ratio: 1;
+  top: min(20vw,12vh);
+  translate: 0 -50%;
+  background: repeating-conic-gradient(#ffeb9c4a 0deg 9deg, transparent 9deg 22.5deg);
+  mask-image: radial-gradient(black 12%,transparent 68%);
+  animation: shine 24s linear infinite;
+  pointer-events: none;
+}
+#prize {
+  width: min(40vw,24vh);
+  aspect-ratio: 1;
+  object-fit: contain;
+  filter: drop-shadow(0 0 18px #ffc93d99);
+  animation: bob 1.2s ease-in-out infinite alternate;
+}
+#caption {
+  position: relative;
+  color: #402455;
+  background: linear-gradient(#fff59c,#ffbf34);
+  border: 3px solid #fff7c6;
+  border-radius: 14px;
+  box-shadow: 0 5px #c3622b,0 8px #331655;
+  font-size: clamp(17px,2.7vmin,27px);
+  padding: .46em 1.1em;
+}
+#treasure:enabled:hover #caption { filter: brightness(1.12) }
+#treasure.open #prize { animation: reveal .6s ease-out; filter: drop-shadow(0 0 20px #83fffc) }
+#treasure.open #caption { background: #192058; color: #fff; border-color: #8fffea; box-shadow: 0 0 15px #56ede296 }
+#treasure.open::after {
+  content: "✦";
+  position: absolute;
+  top: min(20vw,12vh);
+  translate: 0 -50%;
+  font-size: min(7vw,4vh);
+  color: transparent;
+  text-shadow: 4em 1em #ffd951,-4em -1em #fff,3em -3em #fff,-3em 3em #ffdf73,4em -1.5em #fff,-2em -3em #ffe875,3em 3em #fff,-4em 1em #fff;
+  animation: sparkle .9s ease-out forwards;
+}
+@keyframes sparkle { from { scale: .2 } to { scale: 1.4; opacity: 0 } }
+@keyframes shine { to { rotate: 360deg } }
+@keyframes bob { to { transform: translateY(-5%) rotate(4deg) } }
+@keyframes reveal {
+  0% { transform: scale(.15) rotate(-18deg); opacity: 0 }
+  55% { transform: scale(1.18) rotate(7deg) }
+  80% { transform: scale(.94) rotate(-3deg) }
+}
 #beam { position: absolute; width: 8px; background: white; border-radius: 5px; transform-origin: bottom; box-shadow: 0 0 6px 3px cyan,0 0 22px 9px #009aff; pointer-events: none; z-index: -1 }
 #burst { position: absolute; pointer-events: none }
 #burst strong { position: absolute; translate: -50% -50%; color: #ffea6b; font: 900 40px Consolas,monospace; text-shadow: 0 3px #a33524 }
@@ -262,6 +326,7 @@ kbd {
   .prompt { padding: 4px 0 }
   #finish { font-size: 14px }
   #result { margin: 4px }
+  #caption { font-size: 14px; padding: .22em 1em }
   .enemy { left: 26%; width: 15vh }
   .enemy:nth-child(3) { left: 74% }
   #ship { width: 15vh }
@@ -302,7 +367,11 @@ kbd {
       <button class="enemy" aria-label="射击左边的小怪" disabled><canvas></canvas></button>
       <button class="enemy" aria-label="射击中间的小怪" disabled><canvas></canvas></button>
       <button class="enemy" aria-label="射击右边的小怪" disabled><canvas></canvas></button>
-      <div id="ship"><canvas></canvas></div>
+      <div id="ship"><canvas></canvas><canvas id="buddy" hidden></canvas></div>
+      <button id="treasure" hidden>
+        <canvas id="prize" aria-hidden="true"></canvas>
+        <span id="caption" aria-live="polite"></span>
+      </button>
     </div>
     <div id="status" role="status">
       <svg viewBox="0 0 24 24"><path id="symbol" d=""/><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M12 14v3"/></svg>
@@ -549,6 +618,42 @@ const banks = {
 };
 
 const get = id => document.getElementById(id);
+const main = document.querySelector('main');
+const treasure = get('treasure');
+const prize = get('prize');
+const pets = [
+  ['Cat · 星云猫','#a892ff','#7556ca',[
+    '..kk......','.klk......','.kllkk....','.klpmlkkkk','.klpplllll',
+    '.klllllhhh','.kllllllll','klllkklllk','kllkwkklll','kllkkkkllk',
+    'klppkklllm','kllllllklk','.kmlllllkl','..kmmmmmmm','...kkkkkkk'
+  ]],
+  ['Rabbit · 月光兔','#ffefff','#efa9dc',[
+    '....kk....','...khhk...','...klplk..','...klppk..','...klppk..',
+    '...klplkkk','...klllhhh','..khllllll','.khlllllll','.klllkklll',
+    'klllkwkkll','klllkkkkll','klpppkkllp','kllllllklk','.kmlllllkl',
+    '..kmmmmmmm','...kkkkkkk'
+  ]],
+  ['Fox · 星火狐','#ff9b36','#e95837',[
+    '.kk.......','.klkk.....','.klllkk...','.klkpllkkk','.klkpplllh',
+    '.klmpmllll','.kllllllll','klllkkllll','kllkwkklll','kllkkkkllw',
+    'kwwwkkwwkk','.kwwwwwwww','..kmwwwklk','...kmwwwkw','....kkkkkk'
+  ]],
+  ['Panda · 太空熊猫','#f8fcff','#accce5',[
+    '..kkkk....','.kbbbbk...','kbbbbbkkkk','kbbbkkhhhh','kbbkllllll',
+    '.kklllllll','.kllbbblll','klbbkkbbll','klbkwkkbll','klbkkkkblk',
+    'klpbbbblll','klpppllklk','.kmlllllkl','..kmmmmmmm','...kkkkkkk'
+  ]],
+  ['Frog · 极光蛙','#8cf471','#28bb8b',[
+    '...kkk....','..khhhk...','.klwwwlk..','.klwkkwkkk','.klwkkwlll',
+    '.kllwwllll','klllllllll','klppplllkl','klllllllll','klllllklll',
+    'kmlwwwwkkk','.kmwwwwwww','..kmmmmmmm','...kkkkkkk'
+  ]],
+  ['Owl · 银河猫头鹰','#61dcff','#3588e5',[
+    'kk........','klkk....kk','klllkkkkhl','.kmlllllll','.kllmmmmll',
+    '.klmwwwwml','klmwwkkwwm','klmwkwkkwm','klmwkkkkwm','klmwwkkwwy',
+    'kllmwwwwmy','.klpmmmmly','.kmlplllwl','..kmwlwlwl','...kmmmmmm','....kkkkkk'
+  ]]
+];
 const targets = [...document.querySelectorAll('.enemy')];
 const choices = [...document.querySelectorAll('#answers button')];
 const roundSize = 10;
@@ -588,6 +693,8 @@ function statusText(text, state='') {
 }
 
 function start() {
+  main.classList.remove('won');
+  treasure.hidden = true;
   words = banks[get('level').value];
   targets.forEach(target => target.disabled = true);
   round = shuffle([...words]).slice(0,roundSize);
@@ -676,13 +783,50 @@ async function shoot(target) {
   target.style.animationPlayState = '';
   get('level').disabled = false;
   if (index<roundSize) return ask();
-  phase = 'done';
+  phase = 'box';
+  main.classList.add('won');
   get('quiz').hidden = true;
   get('finish').hidden = false;
   get('result').textContent = '共击中 10 只小怪，'+firstTry+' 题一次答对';
-  statusText('全部单词挑战成功！','ready');
+  get('restart').textContent = '再玩一轮';
+  sprite(prize,{...gold,l:'#ac87ff',m:'#7049e7',d:'#432fa3'},[
+    '...kkkk........kkkk...','..kwwsyk......kyswwk..','..kskkyskwwwwksykksk..',
+    '..kyyokkyssssykkoyyk..','...koyykyyyyyykyyok...','.kkkkkkkkkkkkkkkkkkkk.',
+    'kwwwwwwwkwwwwkwwwwwwwk','kllmmmmmksssskmmlmmlmk','kmddddddkyyyykddddddmk',
+    'kkkkkkkkkkkkkkkkkkkkkk','.kysklmmmmmmmmmmmkysk.','.kyskmmlwwwwwwlmmkysk.',
+    '.kyskmwwddddddwwmkysk.','.kyskmwwdmmmmdwwdkysk.','.kyskmmddmmlwwwddkysk.',
+    '.kyskmmmmwwwdddmmkysk.','.kyskmmmmwwwdmmmmkysk.','.kyskmmmmdddmmmmmkysk.',
+    '.kyskmmmmwwwdmmmmkysk.','.kyokddddwwwdddddkoyk.','.koyykkkkkkkkkkkkyyok.',
+    '..kkkkkkkkkkkkkkkkkk..'
+  ],false);
+  treasure.classList.remove('open');
+  treasure.disabled = false;
+  treasure.hidden = false;
+  get('caption').textContent = '点击打开盲盒';
   tone(520,1560,.7);
 }
+
+treasure.onclick = async () => {
+  if (phase!=='box') return;
+  phase = 'opening';
+  treasure.disabled = true;
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    tone(320,880,.45);
+    await prize.animate({transform:['rotate(-8deg)','rotate(8deg)','rotate(-8deg)']},
+      {duration:150,iterations:3}).finished;
+    if (phase!=='opening') return;
+  }
+  phase = 'done';
+  treasure.classList.add('open');
+  const [name,l,m,rows] = pets[Math.floor(Math.random()*pets.length)];
+  const colors = {...ink,l,m,h:'#ffffff',p:'#ff8d9d',y:'#ffb937'};
+  sprite(prize,colors,rows);
+  sprite(get('buddy'),colors,rows);
+  get('buddy').hidden = false;
+  get('caption').textContent = name;
+  get('restart').textContent = '带它再玩一轮';
+  tone(660,1980,.6);
+};
 
 choices.forEach(button => button.onclick = () => answer(button));
 targets.forEach(target => target.onclick = () => shoot(target));
