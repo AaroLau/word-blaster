@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>单词射手 · Word Blaster</title>
+<style>
+* { box-sizing: border-box }
+body {
+  --pad: clamp(14px, 3.8vmin, 52px);
+  margin: 0;
+  min-height: max(540px,100dvh);
+  display: flex;
+  flex-direction: column;
+  background: #080e30;
+  color: white;
+  font: bold 18px "Microsoft YaHei", "PingFang SC", sans-serif;
+  user-select: none;
+}
+canvas { image-rendering: pixelated; display: block }
+#space { position: absolute; width: 100%; height: max(540px,100dvh); z-index: -1 }
+button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  background: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button:disabled { cursor: default }
+button:focus-visible { outline: 3px solid #fff38b; outline-offset: 5px }
+svg { width: 1.35em; height: 1.35em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 15px;
+  padding: calc(var(--pad)*.82) var(--pad) 0;
+  text-shadow: 0 3px #101047;
+}
+h1 {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  gap: .28em;
+  font-size: clamp(27px,4.1vmin,48px);
+  letter-spacing: .035em;
+  line-height: 1;
+  white-space: nowrap;
+}
+#logo { width: 1.4em }
+h1 span { transform: skew(-8deg); text-shadow: 0 .085em #4550bb, 0 .15em #131552; -webkit-text-stroke: .03em }
+h1 b { color: #ffd84b; text-shadow: 0 .085em #d47030, 0 .15em #151251 }
+small { display: block; margin-top: .6em; color: #9dbdff; font: 900 .29em Arial,sans-serif; letter-spacing: .155em; text-shadow: none; -webkit-text-stroke: 0 }
+.progress, .tools, .score, .prompt, #steps, #status { display: flex; align-items: center; justify-content: center }
+.progress { gap: 16px; white-space: nowrap; font-size: clamp(15px,2vmin,22px); color: #cddaff }
+#number { color: #fff; font: 900 1.3em Arial }
+#steps { gap: 4px; transform: skewX(-10deg) }
+#steps i { width: clamp(10px,1.05vw,19px); height: 17px; background: #293365; border: 1px solid #525788; border-radius: 2px }
+#steps .active { background: #48ecff; border-color: #a3ffff; box-shadow: 0 0 10px #10eaff85 }
+.tools { justify-self: end; gap: 12px }
+.score { gap: .38em; margin-right: .45em; font: 900 clamp(24px,3.3vmin,38px) Consolas,monospace; letter-spacing: .05em; color: #ffe66a; text-shadow: 0 3px #9e4e20 }
+#star { width: 1.22em; filter: drop-shadow(0 0 8px #ff99054d) }
+.tools button, #listen {
+  display: grid;
+  place-items: center;
+  width: 2.55em;
+  height: 2.55em;
+  border: 2px solid #515f9c;
+  background: #1a2454;
+  box-shadow: inset 0 -4px #111844;
+  border-radius: 12px;
+}
+.tools button:hover, #listen:hover { background: #344582; border-color: #91bafa }
+main { flex: 1; display: flex; flex-direction: column; align-items: center; padding-bottom: var(--pad) }
+#arena { flex: 1; width: min(100%, 1450px); position: relative }
+.enemy {
+  position: absolute;
+  top: 40%;
+  left: 26%;
+  translate: -50% -50%;
+  width: clamp(80px, min(12vw, 16vh), 190px);
+  animation: float 3s ease-in-out infinite alternate;
+  filter: drop-shadow(0 0 15px #52ffb844);
+}
+.enemy:nth-child(2) { left: 50%; top: 25%; animation-delay: -2s; filter: drop-shadow(0 0 15px #ff923a52) }
+.enemy:nth-child(3) { left: 74%; animation-delay: -1s; filter: drop-shadow(0 0 15px #fa65ff52) }
+.enemy canvas, #ship canvas { width: 100%; pointer-events: none }
+.enemy:enabled { cursor: crosshair }
+.enemy:enabled::after {
+  content: "";
+  position: absolute;
+  inset: -10%;
+  border: 4px solid #7afff6;
+  mask: linear-gradient(90deg,black 21%,transparent 21% 79%,black 79%),
+        linear-gradient(black 21%,transparent 21% 79%,black 79%);
+  mask-composite: intersect;
+  animation: aim .6s ease-in-out infinite alternate;
+}
+.enemy:enabled:hover { filter: drop-shadow(0 0 17px #70fff6); animation-play-state: paused }
+#ship {
+  width: clamp(78px, min(11.8vw, 15vh), 180px);
+  position: absolute;
+  bottom: 4%;
+  left: 50%;
+  translate: -50% 0;
+  filter: drop-shadow(0 0 16px #40a8ff7a);
+  transform-origin: 50% 60%;
+}
+#ship::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  bottom: -14%;
+  left: 42%;
+  width: 16%;
+  height: 34%;
+  background: linear-gradient(white 25%, #70ffff 45%, #09baff 65%, #394fff);
+  clip-path: polygon(0 0,100% 0,100% 60%,75% 60%,75% 85%,60% 85%,60% 100%,40% 100%,40% 85%,25% 85%,25% 60%,0 60%);
+  animation: thrust .16s infinite alternate;
+  transform-origin: 50% 0;
+}
+@keyframes thrust { to { transform: scaleY(.72) } }
+@keyframes float { from { transform: translate(-7%,-7%) } to { transform: translate(7%,9%) } }
+@keyframes aim { to { transform: scale(1.08) } }
+#status {
+  margin: 12px 0 clamp(10px,2vh,24px);
+  min-height: 2.38em;
+  padding: 0 1.12em;
+  gap: .5em;
+  color: #e0e6ff;
+  font-size: clamp(15px,2.1vmin,23px);
+  letter-spacing: .03em;
+  border-radius: 40px;
+  background: #0c1036eb;
+  border: 1px solid #787bc0;
+}
+#status svg { width: 1.1em; color: #ffda5c }
+#status.ready { color: #7effdb; border-color: #4ffdd3; box-shadow: 0 0 18px #4fffd454 }
+#status.ready svg { color: inherit }
+#status.wrong { color: #ffafb9; border-color: #fa7b90 }
+#console {
+  --gap: clamp(16px, 3vmin, 34px);
+  width: min(92%, 1050px);
+  text-align: center;
+  padding: 0 var(--gap) calc(var(--gap) + 5px);
+  border-radius: 22px;
+  border: 3px solid #788dff;
+  background: linear-gradient(#202964fa, #121842fc);
+  box-shadow: 0 0 0 5px #0b1035, 0 8px #080f32, inset 0 0 0 4px #35418b, inset 0 10px 35px #3d55a552;
+  position: relative;
+}
+#console::before, #console::after {
+  content: "";
+  width: 7%;
+  height: 6px;
+  background: #7ef7ff;
+  position: absolute;
+  top: -4px;
+  left: 6%;
+  transform: skew(-25deg);
+  box-shadow: 0 0 12px #51c7ff;
+}
+#console::after { left: auto; right: 6%; transform: skew(25deg) }
+.prompt { gap: 18px; padding: clamp(12px,2.2vh,27px) 0 }
+h2 { margin: 0 }
+#word { font: bold clamp(40px,6.8vmin,76px)/1.1 "Arial Rounded MT Bold","Trebuchet MS",Arial,sans-serif; text-shadow: 0 4px #4552a0 }
+#listen { background: #304585; color: #93f1ff; border-color: #516dc1; border-radius: 50% }
+#answers { display: grid; grid-template-columns: repeat(3,1fr); gap: var(--gap) }
+#answers button, #restart {
+  position: relative;
+  border: 2px solid #89adff;
+  border-radius: 14px;
+  background: linear-gradient(#547fff,#3557d9);
+  box-shadow: inset 0 3px #ffffff36, 0 6px #233f9e, 0 9px #0e1239;
+  text-shadow: 0 2px #10236978;
+  font-size: clamp(22px,3.2vmin,34px);
+  height: clamp(60px,9vh,96px);
+  letter-spacing: .04em;
+}
+kbd {
+  position: absolute;
+  left: 6%;
+  top: 50%;
+  translate: 0 -50%;
+  font: 900 .7em/1.72 Arial;
+  width: 1.72em;
+  background: #0e236362;
+  border: 1px solid #abc3ff82;
+  color: #edf2ff;
+  border-radius: 8px;
+}
+#answers button:enabled:hover, #restart:hover { filter: brightness(1.16); transform: translateY(-2px) }
+#answers button:enabled:active, #restart:active { transform: translateY(3px) }
+#answers .miss { background: #883451; border-color: #ff7e9d; box-shadow: 0 5px #4f193d; color: #ffd0dd }
+#answers .correct { background: linear-gradient(#15c894,#039279); border-color: #79ffe2; box-shadow: 0 5px #096258 }
+#finish { padding-top: var(--gap) }
+#finish h2 { color: #ffdf62; font-size: 1.8em }
+#restart { height: 2.2em; padding: 0 2em; font-size: 1.2em }
+#beam { position: absolute; width: 8px; background: white; border-radius: 5px; transform-origin: bottom; box-shadow: 0 0 6px 3px cyan,0 0 22px 9px #009aff; pointer-events: none; z-index: -1 }
+#burst { position: absolute; pointer-events: none }
+#burst strong { position: absolute; translate: -50% -50%; color: #ffea6b; font: 900 40px Consolas,monospace; text-shadow: 0 3px #a33524 }
+#burst i { position: absolute; width: 10px; height: 10px }
+@media(max-width: 850px) {
+  .progress { flex-direction: column; gap: 6px }
+  #steps i { height: 10px; width: 8px }
+  .tools { gap: 7px; font-size: 15px }
+  .score { margin-right: 4px }
+  #console { width: 94% }
+  #answers button { padding-left: 1em }
+}
+@media(max-width: 630px) {
+  header { grid-template-columns: 1fr auto }
+  h1 { font-size: clamp(19px,6vw,28px) }
+  .tools { font-size: 14px }
+  .score { font-size: 20px }
+  .progress { grid-row: 2; grid-column: 1/3; flex-direction: row; gap: 12px }
+  .enemy { left: 17%; width: min(24vw,13vh) }
+  .enemy:nth-child(3) { left: 83% }
+  #ship { width: min(25vw,14vh) }
+  #console { --gap: 10px; padding-bottom: 21px; width: 93%; border-radius: 16px }
+  #answers button { font-size: clamp(18px,5.3vw,25px); padding: 0; border-radius: 10px }
+  kbd { display: none }
+  #word { font-size: clamp(30px,9vw,46px) }
+  #listen { font-size: 15px }
+  .prompt { gap: 10px }
+}
+@media(max-height: 680px) {
+  .enemy, #ship { width: min(19vw,12vh) }
+  #word { font-size: 32px }
+  #console { padding-bottom: 16px }
+  .prompt { padding: 8px 0 }
+  #listen { font-size: 14px }
+  #answers button { height: 50px }
+}
+@media(max-height: 539px) and (orientation: landscape) {
+  body { --pad: 10px; min-height: max(320px,100dvh) }
+  #space { height: max(320px,100dvh) }
+  header { grid-template-columns: 1fr auto 1fr; gap: 5px }
+  h1 { font-size: 18px }
+  .tools, #listen { font-size: 12px }
+  .progress { grid-area: 1/2; flex-direction: column; font-size: 12px; gap: 2px }
+  .score { font-size: 18px }
+  #steps i { width: 6px; height: 6px }
+  #status { font-size: 13px; margin: 4px 0 7px; min-height: 2em }
+  #console { --gap: 10px; padding-bottom: 12px; max-width: 720px }
+  #answers button { font-size: 17px; height: 38px }
+  #word { font-size: 26px }
+  .prompt { padding: 4px 0 }
+  #finish { font-size: 14px }
+  #result { margin: 4px }
+  .enemy { left: 26%; width: 15vh }
+  .enemy:nth-child(3) { left: 74% }
+  #ship { width: 15vh }
+}
+@media(prefers-reduced-motion: reduce) {
+  *,*::before,*::after { animation: none !important }
+}
+</style>
+</head>
+<body>
+  <canvas id="space" aria-hidden="true"></canvas>
+  <header>
+    <h1><canvas id="logo" aria-hidden="true"></canvas><span>单词<b>射手</b><small>WORD BLASTER</small></span></h1>
+    <div class="progress">
+      <span>第 <strong id="number"></strong> / 10 题</span>
+      <div id="steps"></div>
+    </div>
+    <div class="tools">
+      <div class="score"><canvas id="star" aria-hidden="true"></canvas><output id="points" aria-label="得分"></output></div>
+      <button id="sound" aria-label="关闭音效" title="关闭音效">
+        <svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z" fill="currentColor"/><path id="waves" d="M16 9q3 3 0 6M19 5q7 7 0 14"/></svg>
+      </button>
+      <button id="full" aria-label="全屏" title="全屏">
+        <svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+      </button>
+    </div>
+  </header>
+  <main>
+    <div id="arena">
+      <button class="enemy" aria-label="射击左边的小怪" disabled><canvas></canvas></button>
+      <button class="enemy" aria-label="射击中间的小怪" disabled><canvas></canvas></button>
+      <button class="enemy" aria-label="射击右边的小怪" disabled><canvas></canvas></button>
+      <div id="ship"><canvas></canvas></div>
+    </div>
+    <div id="status" role="status">
+      <svg viewBox="0 0 24 24"><path id="symbol" d=""/><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M12 14v3"/></svg>
+      <span id="message"></span>
+    </div>
+    <section id="console" aria-label="选择单词的中文意思">
+      <div id="quiz">
+        <div class="prompt">
+          <h2 id="word" lang="en"></h2>
+          <button id="listen" title="听单词发音" aria-label="听单词发音">
+            <svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z" fill="currentColor"/><path d="M16 9q3 3 0 6M19 5q7 7 0 14"/></svg>
+          </button>
+        </div>
+        <div id="answers">
+          <button><kbd>A</kbd><span></span></button>
+          <button><kbd>B</kbd><span></span></button>
+          <button><kbd>C</kbd><span></span></button>
+        </div>
+      </div>
+      <div id="finish" hidden>
+        <h2>任务完成！</h2>
+        <p id="result"></p>
+        <button id="restart">再玩一轮</button>
+      </div>
+    </section>
+  </main>
+  <div id="beam" hidden></div>
+  <div id="burst" hidden><strong>+100</strong></div>
+<script>
+function sprite(canvas, colors, rows, mirror = true) {
+  canvas.width = rows[0].length * (mirror ? 2 : 1);
+  canvas.height = rows.length;
+  const ctx = canvas.getContext('2d');
+  rows.forEach((row, y) => {
+    [...row].forEach((key, x) => {
+      if (key === '.') return;
+      ctx.fillStyle = colors[key];
+      ctx.fillRect(x, y, 1, 1);
+      if (mirror) ctx.fillRect(canvas.width - 1 - x, y, 1, 1);
+    });
+  });
+}
+
+const gold = { k:'#401954', o:'#e06a22', y:'#ffbf24', s:'#ffed57', w:'#ffffcc' };
+sprite(document.querySelector('#star'), gold, [
+  '......kk','.....kss','.....kws','....kwss','kkkkkwss','ksswwsss',
+  'koyyssss','.koyysss','..koyyss','...kyyys','..kyyyyy','..kyyyoo',
+  '..kyyokk','..kokk..','..kk....'
+]);
+sprite(document.querySelector('#logo'), gold, [
+  '.........kkkkkkkkk..','........kwwwwwwwk...','.......kwsssssyk....',
+  '......kwsssssyk.....','.....kwsssssyk......','....kwsssssyk.......',
+  '...kwsssssykkkkkkkk.','..kwssssssssssssyk..','.kwsssssssssssyok...',
+  'kwwwwwwsssssyyok....','koooooysssyyook.....','kkkkkyssyyook.......',
+  '....kyyyyok.........','...kyyyok...........','..kyyok.............',
+  '.kyok...............','kkk.................'
+], false);
+
+const monsters = document.querySelectorAll('.enemy canvas');
+const ink = { k:'#100d34', w:'#ffffff', b:'#2b1a54' };
+sprite(monsters[0], {...ink, h:'#d5ff9d', l:'#85fa56', m:'#42dc5c', d:'#0a9f65', p:'#ff997c'}, [
+  '...kk.......','..khhk......','..kllk......','...kkmk..kkk','.....kkkklhh',
+  '....khlhhlll','...khlllllll','..khllllllll','..kllkklllll','.kmllkwkklll',
+  '.kmllkwwbkkm','kkmllkwwbbkm','klmllkwwbbkm','klmppmkwwwkm','kdmppmmkkkmm',
+  '.kkdmmmmmmmk','...kddmmmmmm','....kkdddddd','....kmkkkkkk','...klmmk....','...kkkkk....'
+]);
+sprite(monsters[1], {...ink, h:'#fff5a1', l:'#ffcd40', m:'#ff9326', d:'#f05a2b', p:'#fc6940'}, [
+  '........kkkk','......kkhhhh','.....khhllll','....khllllll','...khlllllll',
+  '...khlllllll','..khllkkllll','..klllkbkkll','..kmllkwwbkk','..kmmmkwwbbk',
+  '..kmmmkwwbbk','..kmpmmkwwwk','.kmmppmmkkkm','.kmdmmmmmmmm','kmmddmmmmmmk',
+  'kmdkdddddddd','kdk.kmmkkmmk','.k..kmdkkmmk','...kmdk.kmdk','...kkk...kkk'
+]);
+sprite(monsters[2], {...ink, h:'#ffe0fc', l:'#fe91ee', m:'#ed55d4', d:'#a53bcd', p:'#ff799d'}, [
+  '....kk......','....khkk....','....klmlkkkk','....klllhhhh','.....khhllll',
+  'kk..khllllll','klkkhlllllll','khllmlkkklll','klllmkwwwkll','kmmmkkwwbbkm',
+  '.kmmkkwwbbkm','.kdmkkwwbbkm','..kkmmkwwkmm','...kppmkkmmm','...kmppmmmmk',
+  '....kdmmmmmm','.....kdddddd','....kmkkkkkk','....kk......'
+]);
+sprite(document.querySelector('#ship canvas'), {
+  ...ink, s:'#5875c4', w:'#f7ffff', l:'#b3d6ff', m:'#367cf4', d:'#26379b',
+  r:'#ff543f', o:'#ffab31', c:'#38fafa', a:'#128bea'
+}, [
+  '.............kk','.............kw','............kww','............kww',
+  '............kww','...........klww','...........klww','...........klwk',
+  '..........klwkc','..........klwkw','....k.....klwkc','...kwk...klwkcw',
+  '...krk...klwkcw','...krk..klwwkac','...klk..kwlmkaa','...kwkkklwmlkda',
+  '...kwllwwmllskk','..klwlwwmlsllww','..klwwwmlssllww','.klwwwmlskkslww',
+  '.klwwmlskmwkslw','klwwmllskwwksll','klwmlssskwwkksl','klmlskkkkoorkkk',
+  'klslkk..krrrk..','kskk....kkkkk..','kk.............'
+]);
+
+// The landscape is painted once at low resolution, then scaled in whole pixels.
+function paintSpace() {
+  const canvas = document.querySelector('#space');
+  const pixel = Math.max(2, Math.round(canvas.clientHeight / 300));
+  const W = canvas.width = Math.ceil(canvas.clientWidth / pixel);
+  const H = canvas.height = Math.ceil(canvas.clientHeight / pixel);
+  const ctx = canvas.getContext('2d');
+  let seed = 123;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  function dot(x,y,color,w=1,h=1) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x),Math.round(y),w,h);
+  }
+  const sky = ctx.createLinearGradient(0,0,0,H);
+  ['#080c2d','#111750','#28267d','#7252b8','#ff98b0','#382876','#110f36'].forEach((color,i) => {
+    sky.addColorStop([0,.22,.4,.55,.68,.76,1][i],color);
+  });
+  dot(0,0,sky,W,H);
+
+  // Broken bands of nebulae with a brighter core.
+  for (let i=0; i<1600; i++) {
+    const x = random()*W;
+    const t = random()+random()+random()-1.5;
+    const y = H*(.53-.33*x/W+.05*Math.sin(x/33)+.14*t);
+    dot(x,y,Math.abs(t)<.35 ? '#8857fc12' : '#6242ff0a',2+Math.floor(random()*22),1+Math.floor(random()*5));
+  }
+  for (let i=0; i<W*H/160; i++) {
+    const x=random()*W, y=(.102+random()*.62)*H;
+    dot(x,y,['#6764ad','#5f6fbb','#969cdf','#c9deff'][i%4]);
+    if (i%24 === 0) {
+      dot(x-1,y,'#99d6ff',3);
+      dot(x,y-1,'#99d6ff',1,3);
+      dot(x,y,'white');
+    }
+  }
+  for (const [x,y] of [[.31,.19],[.8,.39],[.14,.45],[.66,.12],[.95,.17]]) {
+    for(let n=0;n<13;n++) dot(x*W+n,y*H-n*.5,'rgba(157,187,255,'+(1-n/13)+')');
+  }
+
+  function planet(cx,cy,r,ring,colors) {
+    const glow=ctx.createRadialGradient(cx,cy,r*.7,cx,cy,r*1.65);
+    glow.addColorStop(0,colors[2]+'60');
+    glow.addColorStop(1,colors[2]+'00');
+    dot(cx-2*r,cy-2*r,glow,4*r,4*r);
+    for(let y=-r;y<=r;y++) {
+      for(let x=-2*r;x<=2*r;x++) {
+        const distance = Math.hypot(x,y)/r;
+        const latitude = (y+.27*x)/r;
+        const orbit = Math.hypot(x*.54/r,latitude*3.6);
+        if (distance<=1) {
+          const band = Math.sin(latitude*14+Math.cos(x/r)*2)+.6*Math.cos(latitude*29);
+          const shade = Math.floor(2.3+1.4*x/r+1.7*y/r+.55*band);
+          dot(cx+x,cy+y,colors[distance>.94 && x+y<0 ? 0 : Math.max(1,Math.min(5,shade))]);
+        }
+        if (ring && (distance>1 || latitude>0) && orbit<1 && orbit>.69) {
+          dot(cx+x,cy+y,orbit>.92 ? '#c786ff' : orbit>.85 ? '#814bcc' : '#ffd2ff');
+        }
+      }
+    }
+  }
+  const r = Math.round(Math.min(W*.046,H*.082));
+  planet(.102*W,(W<H ? .193 : .245)*H,r,true,['#ffe1ff','#ff99cf','#e067c3','#a651d5','#733bc6','#482e9c']);
+  planet(.886*W,.215*H,Math.round(.54*r),false,['#b2faff','#66dcff','#499dfd','#4562d6','#323da9','#2a2986']);
+
+  for(let i=0;i<130;i++) dot(random()*W,(.55+random()*.14)*H,'#ffd0f12b',Math.ceil(random()*45),1+Math.floor(random()*2));
+  // Successive ridgelines frame the ship and the answer panel.
+  for (let layer=0;layer<4;layer++) {
+    const dark = ['#8655bc','#553995','#322675','#151542'][layer];
+    const light = ['#c47ad1','#9662ce','#6443ac','#3e328b'][layer];
+    const rim = ['#fda0c9','#e08dda','#ad70fe','#7959f0'][layer];
+    let height=0, slope=0, length=0;
+    for(let x=0;x<W;x++) {
+      if (length-- <= 0) {
+        length = Math.floor(3+random()*H*.055);
+        slope = (random()-.5)*1.7-height/22;
+      }
+      height += slope;
+      const edge = Math.pow(Math.abs(x/W*2-1),2);
+      const y = H*(.66+layer*.058-edge*(.16+layer*.04))+height+random()*2;
+      dot(x,y,dark,1,H);
+      const face = slope*(x<W/2 ? 1 : -1)>0;
+      dot(x,y,light,1,Math.ceil((face ? 10 : 2)+random()*4));
+      dot(x,y,rim,1,face ? 2 : 1);
+      if (face && random()<.45) dot(x,y+16+random()*6,light,1,3);
+    }
+  }
+}
+paintSpace();
+window.addEventListener('resize',paintSpace);
+
+const words = [
+  ['rabbit','兔子'],['tiger','老虎'],['panda','熊猫'],['lion','狮子'],['monkey','猴子'],
+  ['elephant','大象'],['bird','鸟'],['duck','鸭子'],['horse','马'],['sheep','绵羊'],
+  ['apple','苹果'],['orange','橙子'],['grape','葡萄'],['banana','香蕉'],['pear','梨'],
+  ['milk','牛奶'],['bread','面包'],['rice','米饭'],['cake','蛋糕'],['water','水'],
+  ['sun','太阳'],['moon','月亮'],['star','星星'],['cloud','云'],['rain','雨'],
+  ['river','河流'],['mountain','山'],['tree','树'],['flower','花'],['forest','森林'],
+  ['school','学校'],['book','书'],['pencil','铅笔'],['ruler','尺子'],['eraser','橡皮'],
+  ['teacher','老师'],['student','学生'],['friend','朋友'],['father','爸爸'],['mother','妈妈'],
+  ['happy','快乐的'],['hungry','饥饿的'],['thirsty','口渴的'],['tired','疲倦的'],['angry','生气的'],
+  ['jump','跳'],['run','跑'],['swim','游泳'],['read','阅读'],['write','写字'],
+  ['morning','早晨'],['evening','傍晚'],['today','今天'],['tomorrow','明天'],['yesterday','昨天'],
+  ['train','火车'],['boat','小船'],['plane','飞机'],['bike','自行车'],['bus','公交车']
+];
+
+const get = id => document.getElementById(id);
+const targets = [...document.querySelectorAll('.enemy')];
+const choices = [...document.querySelectorAll('#answers button')];
+const roundSize = 10;
+let round, index, phase, firstTry, audio;
+let soundOn = true;
+
+for (let i=0; i<roundSize; i++) get('steps').append(document.createElement('i'));
+for (let i=0; i<18; i++) get('burst').append(document.createElement('i'));
+
+function shuffle(items) {
+  for (let i=items.length-1; i>0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [items[i],items[j]] = [items[j],items[i]];
+  }
+  return items;
+}
+
+function tone(from,to,duration) {
+  if (!soundOn || !window.AudioContext) return;
+  audio ??= new AudioContext();
+  const oscillator = audio.createOscillator();
+  const gain = audio.createGain();
+  oscillator.type = 'triangle';
+  oscillator.frequency.value = from;
+  oscillator.frequency.exponentialRampToValueAtTime(to,audio.currentTime+duration);
+  gain.gain.value = .18;
+  gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+duration);
+  oscillator.connect(gain).connect(audio.destination);
+  oscillator.start();
+  oscillator.stop(audio.currentTime+duration);
+}
+
+function statusText(text, state='') {
+  get('message').textContent = text;
+  get('status').className = state;
+  get('symbol').setAttribute('d',state==='ready' ? 'M8 10V7a4 4 0 0 1 8 0' : 'M8 10V7a4 4 0 0 1 8 0v3');
+}
+
+function start() {
+  round = shuffle([...words]).slice(0,roundSize);
+  index = firstTry = 0;
+  get('points').textContent = '0000';
+  get('finish').hidden = true;
+  get('quiz').hidden = false;
+  ask();
+}
+
+function ask() {
+  phase = 'question';
+  statusText('答对单词，解锁射击');
+  get('number').textContent = index+1;
+  [...get('steps').children].forEach((step,i) => step.classList.toggle('active',i<=index));
+  const current = round[index];
+  get('word').textContent = current[0];
+  const group = Math.floor(words.indexOf(current)/5)*5;
+  const others = words.slice(group,group+5).filter(item => item!==current);
+  const options = shuffle([current,...shuffle(others).slice(0,2)]);
+  choices.forEach((button,i) => {
+    button.lastElementChild.textContent = options[i][1];
+    button.disabled = false;
+    button.className = '';
+  });
+}
+
+function answer(button) {
+  if (phase!=='question' || button.disabled) return;
+  if (button.lastElementChild.textContent!==round[index][1]) {
+    button.disabled = true;
+    button.className = 'miss';
+    tone(300,140,.24);
+    statusText('再试一次，答对才能开枪', 'wrong');
+    return;
+  }
+  if (choices.every(choice => !choice.disabled)) firstTry++;
+  phase = 'ready';
+  button.className = 'correct';
+  choices.forEach(choice => choice.disabled = true);
+  targets.forEach(target => target.disabled = false);
+  statusText('答对了！点击小怪开枪', 'ready');
+  tone(540,1080,.32);
+}
+
+async function shoot(target) {
+  if (phase!=='ready') return;
+  phase = 'firing';
+  targets.forEach(enemy => enemy.disabled = true);
+  target.style.animationPlayState = 'paused';
+  const ship = get('ship');
+  const origin = ship.getBoundingClientRect();
+  const box = target.getBoundingClientRect();
+  const x = box.left+box.width/2+scrollX, y = box.top+box.height/2+scrollY;
+  const cx = origin.left+origin.width/2+scrollX, cy = origin.top+origin.height*.6+scrollY;
+  const angle = 'rotate('+Math.atan2(x-cx,cy-y)+'rad)';
+  ship.style.transform = angle;
+  const beam = get('beam');
+  beam.hidden = false;
+  beam.style.left = cx-4+'px';
+  beam.style.height = Math.hypot(x-cx,y-cy)+'px';
+  beam.style.top = cy-beam.offsetHeight+'px';
+  tone(1200,95,.3);
+  await beam.animate([{transform:angle+' scaleY(0)'},{transform:angle},{transform:angle,opacity:0}],260).finished;
+  beam.hidden = true;
+  target.style.visibility = 'hidden';
+  ship.style.transform = '';
+  const burst = get('burst');
+  burst.style.left = x+'px';
+  burst.style.top = y+'px';
+  burst.hidden = false;
+  burst.querySelectorAll('i').forEach((spark,i) => {
+    const a = i*2*Math.PI/18;
+    const d = box.width*(i%2 ? .9 : .6);
+    spark.style.background = ['#ffdd22','#ff8556','#e2ffff'][i%3];
+    spark.animate([{transform:'none'},{transform:'translate('+d*Math.cos(a)+'px,'+d*Math.sin(a)+'px)',opacity:0}],470);
+  });
+  index++;
+  get('points').textContent = String(index*100).padStart(4,'0');
+  statusText('命中！', 'ready');
+  tone(180,55,.3);
+  await burst.firstElementChild.animate([{transform:'translateY(0)'},{transform:'translateY(-36px)'}],530).finished;
+  burst.hidden = true;
+  target.style.visibility = '';
+  target.style.animationPlayState = '';
+  if (index<roundSize) return ask();
+  phase = 'done';
+  get('quiz').hidden = true;
+  get('finish').hidden = false;
+  get('result').textContent = '共击中 10 只小怪，'+firstTry+' 题一次答对';
+  statusText('全部单词挑战成功！','ready');
+  tone(520,1560,.7);
+}
+
+choices.forEach(button => button.onclick = () => answer(button));
+targets.forEach(target => target.onclick = () => shoot(target));
+get('restart').onclick = start;
+document.addEventListener('keydown', e => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+  const key = e.key.toLowerCase();
+  const i = 'abc123'.indexOf(key);
+  if (i>=0) answer(choices[i%3]);
+  if (key===' ' && phase==='ready' && !e.target.matches('#listen, #sound, #full')) {
+    e.preventDefault();
+    shoot(targets.includes(e.target) ? e.target : targets[1]);
+  }
+});
+
+get('sound').onclick = () => {
+  soundOn = !soundOn;
+  get('sound').ariaLabel = get('sound').title = soundOn ? '关闭音效' : '开启音效';
+  get('waves').setAttribute('d',soundOn ? 'M16 9q3 3 0 6M19 5q7 7 0 14' : 'M16 9l6 6m0-6-6 6');
+  tone(500,820,.18);
+};
+
+if (!document.fullscreenEnabled) get('full').style.display = 'none';
+get('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+document.onfullscreenchange = () => {
+  get('full').ariaLabel = get('full').title = document.fullscreenElement ? '退出全屏' : '全屏';
+};
+
+if (!window.speechSynthesis) get('listen').style.display = 'none';
+get('listen').onclick = () => {
+  speechSynthesis.cancel();
+  const voice = new SpeechSynthesisUtterance(round[index][0]);
+  voice.lang = 'en-US';
+  voice.rate = .8;
+  speechSynthesis.speak(voice);
+};
+start();
+</script>
+</body>
+</html>
