@@ -178,6 +178,7 @@ main { flex: 1; display: flex; flex-direction: column; align-items: center; padd
 h2 { margin: 0 }
 #word { font: bold clamp(40px,6.8vmin,76px)/1.1 "Arial Rounded MT Bold","Trebuchet MS",Arial,sans-serif; text-shadow: 0 4px #4552a0 }
 #listen { background: #304585; color: #93f1ff; border-color: #516dc1; border-radius: 50% }
+#listen:disabled { color: #fff; box-shadow: 0 0 15px #51e5ff }
 #answers { display: grid; grid-template-columns: repeat(3,1fr); gap: var(--gap) }
 #answers button, #restart {
   position: relative;
@@ -707,7 +708,8 @@ function start() {
 
 function ask() {
   phase = 'question';
-  statusText('答对单词，解锁射击');
+  get('listen').disabled = false;
+  statusText('答对后听发音，再开枪');
   get('number').textContent = index+1;
   [...get('steps').children].forEach((step,i) => step.classList.toggle('active',i<=index));
   const current = round[index];
@@ -732,17 +734,64 @@ function answer(button) {
     return;
   }
   if (choices.every(choice => !choice.disabled)) firstTry++;
-  phase = 'ready';
+  phase = 'speaking';
   button.className = 'correct';
   choices.forEach(choice => choice.disabled = true);
-  targets.forEach(target => target.disabled = false);
-  statusText('答对了！点击小怪开枪', 'ready');
-  tone(540,1080,.32);
+  pronounce();
+}
+
+let activeVoice;
+function stopVoice() {
+  if (!activeVoice) return;
+  activeVoice = null;
+  window.speechSynthesis.cancel();
+}
+
+function pronounce() {
+  stopVoice();
+  if (phase==='ready') phase = 'speaking';
+  if (phase==='speaking') {
+    targets.forEach(target => target.disabled = true);
+    statusText('答对了！听一听，跟着读');
+  }
+  const synth = window.speechSynthesis;
+  function finish(ok) {
+    get('listen').disabled = false;
+    if (phase==='speaking') {
+      phase = 'ready';
+      targets.forEach(target => target.disabled = false);
+      statusText(ok ? '读完啦！点击小怪开枪' : '发音不可用，点击小怪开枪', 'ready');
+    } else if (!ok) {
+      statusText('发音不可用，请继续答题');
+    }
+  }
+  if (!synth || !window.SpeechSynthesisUtterance) return finish(false);
+  get('listen').disabled = true;
+  const voice = new SpeechSynthesisUtterance(round[index][0]);
+  activeVoice = voice;
+  voice.lang = 'en-US';
+  voice.rate = .8;
+  const local = synth.getVoices().find(v => v.localService && v.lang==='en-US');
+  if (local) voice.voice = local;
+  // Some mobile speech engines never send an end or error event.
+  const timeout = setTimeout(() => {
+    if (activeVoice!==voice) return;
+    stopVoice();
+    finish(false);
+  },8000);
+  voice.onend = voice.onerror = event => {
+    clearTimeout(timeout);
+    if (activeVoice!==voice) return;
+    activeVoice = null;
+    finish(event.type==='end');
+  };
+  synth.speak(voice);
 }
 
 async function shoot(target) {
   if (phase!=='ready') return;
   phase = 'firing';
+  get('listen').disabled = true;
   get('level').disabled = true;
   targets.forEach(enemy => enemy.disabled = true);
   target.style.animationPlayState = 'paused';
@@ -832,7 +881,7 @@ choices.forEach(button => button.onclick = () => answer(button));
 targets.forEach(target => target.onclick = () => shoot(target));
 get('restart').onclick = start;
 get('level').onchange = () => {
-  window.speechSynthesis?.cancel();
+  stopVoice();
   start();
   get('level').blur();
 };
@@ -860,14 +909,8 @@ document.onfullscreenchange = () => {
   get('full').ariaLabel = get('full').title = document.fullscreenElement ? '退出全屏' : '全屏';
 };
 
-if (!window.speechSynthesis) get('listen').style.display = 'none';
-get('listen').onclick = () => {
-  speechSynthesis.cancel();
-  const voice = new SpeechSynthesisUtterance(round[index][0]);
-  voice.lang = 'en-US';
-  voice.rate = .8;
-  speechSynthesis.speak(voice);
-};
+if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) get('listen').style.display = 'none';
+get('listen').onclick = pronounce;
 start();
 </script>
 </body>
